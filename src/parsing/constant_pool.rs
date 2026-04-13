@@ -53,7 +53,7 @@ impl<'a> ConstantPool<'a> {
 
     pub fn utf8_string(&self, index: u16) -> Result<String, RuvaError> {
         let bytes = self.utf8_bytes(index)?;
-        String::from_utf8(bytes.to_vec()).map_err(|e| RuvaError::InvalidUtf8(e))
+        String::from_utf8(bytes.to_vec()).map_err(RuvaError::InvalidUtf8)
     }
 
     pub fn class_name_index(&self, index: u16) -> Result<u16, RuvaError> {
@@ -155,7 +155,7 @@ impl<'a> ConstantPool<'a> {
             }
         };
 
-        Ok(self.utf8_string(string_index)?)
+        self.utf8_string(string_index)
     }
 
     pub fn integer(&self, index: u16) -> Result<i32, RuvaError> {

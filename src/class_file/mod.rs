@@ -1,11 +1,12 @@
+pub mod access_flags;
 pub mod attribute_info;
 pub mod constant_pool;
 pub mod field_info;
 pub mod method_info;
 
 use crate::class_file::{
-    attribute_info::RawAttributeInfo, constant_pool::RawConstantPoolInfo, field_info::RawFieldInfo,
-    method_info::RawMethodInfo,
+    access_flags::ClassAccessFlags, attribute_info::RawAttributeInfo,
+    constant_pool::RawConstantPoolInfo, field_info::RawFieldInfo, method_info::RawMethodInfo,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,7 +16,7 @@ pub struct RawClassFile {
     pub major: u16,
     pub constant_pool_count: u16,
     pub constant_pool: Vec<RawConstantPoolInfo>,
-    pub access_flags: u16,
+    pub access_flags: ClassAccessFlags,
     pub this_class: u16,
     pub super_class: u16,
     pub interfaces_count: u16,

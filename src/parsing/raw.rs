@@ -1,63 +1,23 @@
 use crate::{
     class_file::{
-        RawClassFile, attribute_info::RawAttributeInfo, constant_pool::RawConstantPoolInfo,
-        field_info::RawFieldInfo, method_info::RawMethodInfo,
+        RawClassFile,
+        access_flags::{ClassAccessFlags, FieldAccessFlags, MethodAccessFlags},
+        attribute_info::RawAttributeInfo,
+        constant_pool::RawConstantPoolInfo,
+        field_info::RawFieldInfo,
+        method_info::RawMethodInfo,
     },
     error::RuvaError,
+    parsing::reader::ByteReader,
 };
 
 const CLASS_FILE_MAGIC: u32 = 0xCAFEBABE;
 
 pub struct RawParser<'a> {
-    bytes: &'a [u8],
-    pos: usize,
+    reader: ByteReader<'a>,
 }
 
 impl<'a> RawParser<'a> {
-    fn read_exact<const N: usize>(&mut self) -> Result<[u8; N], RuvaError> {
-        if self.pos + N > self.bytes.len() {
-            return Err(RuvaError::UnexpectedEof {
-                at: self.pos,
-                needed: N,
-                available: self.bytes.len().saturating_sub(self.pos),
-            });
-        }
-
-        let out: [u8; N] = self.bytes[self.pos..self.pos + N]
-            .try_into()
-            .expect("slice length must match");
-
-        self.pos += N;
-        Ok(out)
-    }
-
-    fn read_u1(&mut self) -> Result<u8, RuvaError> {
-        Ok(self.read_exact::<1>()?[0])
-    }
-
-    fn read_u2(&mut self) -> Result<u16, RuvaError> {
-        Ok(u16::from_be_bytes(self.read_exact::<2>()?))
-    }
-
-    fn read_u4(&mut self) -> Result<u32, RuvaError> {
-        Ok(u32::from_be_bytes(self.read_exact::<4>()?))
-    }
-
-    fn read_n(&mut self, n: usize) -> Result<&[u8], RuvaError> {
-        if self.pos + n > self.bytes.len() {
-            return Err(RuvaError::UnexpectedEof {
-                at: self.pos,
-                needed: n,
-                available: self.bytes.len().saturating_sub(self.pos),
-            });
-        }
-
-        let out = &self.bytes[self.pos..self.pos + n];
-        self.pos += n;
-
-        Ok(out)
-    }
-
     fn parse_many<T>(
         &mut self,
         count: u16,
@@ -82,73 +42,73 @@ impl<'a> RawParser<'a> {
         constant_pool.push(RawConstantPoolInfo::Unusable);
 
         while i < constant_pool_count {
-            let tag = self.read_u1()?;
+            let tag = self.reader.read_u1()?;
 
             let entry = match tag {
                 1 => {
-                    let length = self.read_u2()? as usize;
-                    let bytes = self.read_n(length)?.to_vec();
+                    let length = self.reader.read_u2()? as usize;
+                    let bytes = self.reader.read_n(length)?.to_vec();
                     RawConstantPoolInfo::Utf8 { bytes }
                 }
                 3 => RawConstantPoolInfo::Integer {
-                    bytes: self.read_exact::<4>()?,
+                    bytes: self.reader.read_exact::<4>()?,
                 },
                 4 => RawConstantPoolInfo::Float {
-                    bytes: self.read_exact::<4>()?,
+                    bytes: self.reader.read_exact::<4>()?,
                 },
                 5 => RawConstantPoolInfo::Long {
-                    bytes: self.read_exact::<8>()?,
+                    bytes: self.reader.read_exact::<8>()?,
                 },
                 6 => RawConstantPoolInfo::Double {
-                    bytes: self.read_exact::<8>()?,
+                    bytes: self.reader.read_exact::<8>()?,
                 },
                 7 => RawConstantPoolInfo::Class {
-                    name_index: self.read_u2()?,
+                    name_index: self.reader.read_u2()?,
                 },
                 8 => RawConstantPoolInfo::String {
-                    string_index: self.read_u2()?,
+                    string_index: self.reader.read_u2()?,
                 },
                 9 => RawConstantPoolInfo::Fieldref {
-                    class_index: self.read_u2()?,
-                    name_and_type_index: self.read_u2()?,
+                    class_index: self.reader.read_u2()?,
+                    name_and_type_index: self.reader.read_u2()?,
                 },
                 10 => RawConstantPoolInfo::Methodref {
-                    class_index: self.read_u2()?,
-                    name_and_type_index: self.read_u2()?,
+                    class_index: self.reader.read_u2()?,
+                    name_and_type_index: self.reader.read_u2()?,
                 },
                 11 => RawConstantPoolInfo::InterfaceMethodref {
-                    class_index: self.read_u2()?,
-                    name_and_type_index: self.read_u2()?,
+                    class_index: self.reader.read_u2()?,
+                    name_and_type_index: self.reader.read_u2()?,
                 },
                 12 => RawConstantPoolInfo::NameAndType {
-                    name_index: self.read_u2()?,
-                    descriptor_index: self.read_u2()?,
+                    name_index: self.reader.read_u2()?,
+                    descriptor_index: self.reader.read_u2()?,
                 },
                 15 => RawConstantPoolInfo::MethodHandle {
-                    reference_kind: self.read_u1()?,
-                    reference_index: self.read_u2()?,
+                    reference_kind: self.reader.read_u1()?,
+                    reference_index: self.reader.read_u2()?,
                 },
                 16 => RawConstantPoolInfo::MethodType {
-                    descriptor_index: self.read_u2()?,
+                    descriptor_index: self.reader.read_u2()?,
                 },
                 17 => RawConstantPoolInfo::Dynamic {
-                    bootstrap_method_attr_index: self.read_u2()?,
-                    name_and_type_index: self.read_u2()?,
+                    bootstrap_method_attr_index: self.reader.read_u2()?,
+                    name_and_type_index: self.reader.read_u2()?,
                 },
                 18 => RawConstantPoolInfo::InvokeDynamic {
-                    bootstrap_method_attr_index: self.read_u2()?,
-                    name_and_type_index: self.read_u2()?,
+                    bootstrap_method_attr_index: self.reader.read_u2()?,
+                    name_and_type_index: self.reader.read_u2()?,
                 },
                 19 => RawConstantPoolInfo::Module {
-                    name_index: self.read_u2()?,
+                    name_index: self.reader.read_u2()?,
                 },
                 20 => RawConstantPoolInfo::Package {
-                    name_index: self.read_u2()?,
+                    name_index: self.reader.read_u2()?,
                 },
                 _ => {
                     return Err(RuvaError::UnknownConstantPoolTag {
                         tag,
-                        at: self.pos - 1,
+                        at: self.reader.position().saturating_sub(1),
                     });
                 }
             };
@@ -171,7 +131,7 @@ impl<'a> RawParser<'a> {
     }
 
     fn parse_interface(&mut self) -> Result<u16, RuvaError> {
-        self.read_u2()
+        self.reader.read_u2()
     }
 
     fn parse_interfaces(&mut self, interfaces_count: u16) -> Result<Vec<u16>, RuvaError> {
@@ -179,9 +139,9 @@ impl<'a> RawParser<'a> {
     }
 
     fn parse_attribute(&mut self) -> Result<RawAttributeInfo, RuvaError> {
-        let attribute_name_index = self.read_u2()?;
-        let attribute_length = self.read_u4()?;
-        let info = self.read_n(attribute_length as usize)?;
+        let attribute_name_index = self.reader.read_u2()?;
+        let attribute_length = self.reader.read_u4()?;
+        let info = self.reader.read_n(attribute_length as usize)?;
 
         Ok(RawAttributeInfo {
             attribute_name_index,
@@ -198,10 +158,10 @@ impl<'a> RawParser<'a> {
     }
 
     fn parse_field(&mut self) -> Result<RawFieldInfo, RuvaError> {
-        let access_flags = self.read_u2()?;
-        let name_index = self.read_u2()?;
-        let descriptor_index = self.read_u2()?;
-        let attributes_count = self.read_u2()?;
+        let access_flags = FieldAccessFlags::new(self.reader.read_u2()?);
+        let name_index = self.reader.read_u2()?;
+        let descriptor_index = self.reader.read_u2()?;
+        let attributes_count = self.reader.read_u2()?;
         let attributes = self.parse_attributes(attributes_count)?;
 
         Ok(RawFieldInfo {
@@ -218,10 +178,10 @@ impl<'a> RawParser<'a> {
     }
 
     fn parse_method(&mut self) -> Result<RawMethodInfo, RuvaError> {
-        let access_flags = self.read_u2()?;
-        let name_index = self.read_u2()?;
-        let descriptor_index = self.read_u2()?;
-        let attributes_count = self.read_u2()?;
+        let access_flags = MethodAccessFlags::new(self.reader.read_u2()?);
+        let name_index = self.reader.read_u2()?;
+        let descriptor_index = self.reader.read_u2()?;
+        let attributes_count = self.reader.read_u2()?;
         let attributes = self.parse_attributes(attributes_count)?;
 
         Ok(RawMethodInfo {
@@ -238,36 +198,38 @@ impl<'a> RawParser<'a> {
     }
 
     pub fn new(bytes: &'a [u8]) -> Self {
-        RawParser { bytes, pos: 0 }
+        RawParser {
+            reader: ByteReader::new(bytes),
+        }
     }
 
     pub fn parse_class(&mut self) -> Result<RawClassFile, RuvaError> {
-        let magic = self.read_u4()?;
+        let magic = self.reader.read_u4()?;
 
         if magic != CLASS_FILE_MAGIC {
             return Err(RuvaError::InvalidMagic(magic));
         }
 
-        let minor = self.read_u2()?;
-        let major = self.read_u2()?;
+        let minor = self.reader.read_u2()?;
+        let major = self.reader.read_u2()?;
 
-        let constant_pool_count = self.read_u2()?;
+        let constant_pool_count = self.reader.read_u2()?;
         let constant_pool = self.parse_constant_pool(constant_pool_count)?;
 
-        let access_flags = self.read_u2()?;
-        let this_class = self.read_u2()?;
-        let super_class = self.read_u2()?;
+        let access_flags = ClassAccessFlags::new(self.reader.read_u2()?);
+        let this_class = self.reader.read_u2()?;
+        let super_class = self.reader.read_u2()?;
 
-        let interfaces_count = self.read_u2()?;
+        let interfaces_count = self.reader.read_u2()?;
         let interfaces = self.parse_interfaces(interfaces_count)?;
 
-        let fields_count = self.read_u2()?;
+        let fields_count = self.reader.read_u2()?;
         let fields = self.parse_fields(fields_count)?;
 
-        let methods_count = self.read_u2()?;
+        let methods_count = self.reader.read_u2()?;
         let methods = self.parse_methods(methods_count)?;
 
-        let attributes_count = self.read_u2()?;
+        let attributes_count = self.reader.read_u2()?;
         let attributes = self.parse_attributes(attributes_count)?;
 
         Ok(RawClassFile {

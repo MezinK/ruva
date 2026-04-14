@@ -1,54 +1,26 @@
 const CLASS_FILE_PATH: &str = "./fixtures/Main.class";
 
+use std::fs;
+
 use ruva::{
     error::RuvaError,
-    parsing::{constant_pool::ConstantPool, raw::RawParser},
+    raw::parser::RawParser,
+    runtime::{constant_pool::ConstantPool, handler::RuntimeHandler, interpreter::Interpreter},
 };
-use std::fs;
 
 fn main() -> Result<(), RuvaError> {
     let bytes = fs::read(CLASS_FILE_PATH)
         .map_err(|_| RuvaError::Message("could not read class file".into()))?;
 
     let mut raw = RawParser::new(&bytes);
-    let class = raw.parse_class()?;
-    println!("0x{:x} ;)", class.magic);
-    println!("Major: {}, Minor: {}", class.major, class.minor);
+    let class_file = raw.parse_class()?;
+    let cp = ConstantPool::new(&class_file.constant_pool);
 
-    let cp = ConstantPool::new(&class.constant_pool);
+    let rh = RuntimeHandler::new(&class_file, &cp);
+    let instructions = rh.get_instructions()?;
 
-    let class_name = cp.class_name(class.this_class)?;
-    let super_class_name = cp.class_name(class.super_class)?;
-    println!(
-        "Class: {}, Super class: {}, Access Flags: {}",
-        class_name, super_class_name, class.access_flags
-    );
+    println!("{:x?}", instructions);
 
-    println!("Methods:");
-    for method in class.methods {
-        let name = cp.utf8_string(method.name_index)?;
-        let descriptor = cp.utf8_string(method.descriptor_index)?;
-        println!(
-            "Access Flags: {}, Name: {}, Descriptor: {}",
-            method.access_flags, name, descriptor
-        )
-    }
-
-    println!("Fields:");
-    for field in class.fields {
-        let name = cp.utf8_string(field.name_index)?;
-        let descriptor = cp.utf8_string(field.descriptor_index)?;
-        println!(
-            "Access Flags: {}, Name: {}, Descriptor: {}",
-            field.access_flags, name, descriptor
-        )
-    }
-
-    println!("Attributes:");
-    for attribute in class.attributes {
-        let name = cp.utf8_string(attribute.attribute_name_index)?;
-        println!("Name: {}, Info: {:?}", name, attribute.info);
-    }
-
-    Ok(())
+    let mut interpreter = Interpreter::new(instructions, &cp);
+    interpreter.run()
 }
